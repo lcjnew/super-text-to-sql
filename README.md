@@ -45,7 +45,7 @@ curl http://localhost:8080/api/ping
 
 ```
 src/main/java/com/example/text2sql/
-├── connector/    # 数据源接入（DataSourceConnector 接口，首版 MySQL 实现）
+├── connector/    # 数据源接入（DataSourceConnector / SchemaProvider 接口，首版 MySQL 实现）
 ├── context/      # Context Builder（schema / 语义层 / few-shot）
 ├── generator/    # SQL 生成（Spring AI）
 ├── guard/        # SQL 安全校验（JSqlParser）
@@ -53,12 +53,23 @@ src/main/java/com/example/text2sql/
 ├── correction/   # 自修复
 ├── evaluator/    # 评测（runner / 指标 / 报告）
 ├── semantic/     # 语义层接口与默认空实现
+├── config/       # 条件装配（Schema 来源等）
 └── api/          # REST 入口
 src/main/resources/
 ├── application.yml
 ├── prompts/      # Prompt 模板
 └── eval/         # 黄金集 + 示例库 DDL
 ```
+
+## Schema 接入方式
+
+框架需要知道"库长什么样"才能生成 SQL，支持三种方式（`text2sql.schema.*`）：
+
+| 方式 | 配置 | 适用场景 |
+|---|---|---|
+| A. 自动抽取（默认） | `provider: jdbc`，配好只读数据源即可 | 能直连库的大多数场景，零配置 |
+| B. DDL 文件 | `provider: file` + `location: classpath:schema.sql` | 不能直连库（安全审计）、或想裁剪表 / 追加业务注释 |
+| C. 编程式 | 实现并注册 `SchemaProvider` Bean | 脱敏、合并多数据源等精细控制 |
 
 ## 里程碑
 

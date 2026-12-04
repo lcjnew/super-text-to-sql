@@ -25,6 +25,11 @@ spring:
 
 # ---- 业务配置 ----
 text2sql:
+  # Schema 来源：jdbc（默认，只读数据源自动抽取）| file（DDL 文件）
+  # 注册自定义 SchemaProvider Bean 可整体覆盖（脱敏/裁剪/多源合并等精细控制）
+  schema:
+    provider: ${TEXT2SQL_SCHEMA_PROVIDER:jdbc}
+    location: ${TEXT2SQL_SCHEMA_LOCATION:classpath:eval/sample-db/schema.sql} # provider=file 时生效
   guard:
     max-rows: 1000          # 强制/自动追加 LIMIT
     query-timeout-seconds: 10
