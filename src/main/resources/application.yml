@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: super-text-to-sql
+
+  # ---- 数据源（要求只读账号，连接池独立隔离） ----
+  datasource:
+    url: ${TEXT2SQL_DB_URL:jdbc:mysql://localhost:3306/text2sql}
+    username: ${TEXT2SQL_DB_USER:text2sql_ro}
+    password: ${TEXT2SQL_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      read-only: true          # 只读连接
+      connection-timeout: 5000 # 建连超时 5s
+      maximum-pool-size: 4
+
+  # ---- 模型（OpenAI 兼容协议，可切换 DashScope / Ollama 等兼容端点） ----
+  ai:
+    openai:
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      api-key: ${OPENAI_API_KEY:demo-key}
+      chat:
+        options:
+          model: ${OPENAI_MODEL:gpt-4o-mini}
+          temperature: 0.0 # 生成 SQL 需要确定性
+
+# ---- 业务配置 ----
+text2sql:
+  guard:
+    max-rows: 1000          # 强制/自动追加 LIMIT
+    query-timeout-seconds: 10
+    blocked-tables: []      # 敏感表黑名单
+  correction:
+    max-rounds: 2           # 自修复最多重写轮数
+  context:
+    few-shot-top-k: 3
+
+logging:
+  level:
+    com.example.text2sql: DEBUG

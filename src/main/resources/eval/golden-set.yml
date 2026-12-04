@@ -1,0 +1,14 @@
+# 黄金集（评测集）：黄金 SQL 由人工编写并 review，是项目的"资产"
+# 指标：execution accuracy 为主（结果集合一致即算对），exact match 为辅
+- id: q001
+  question: "上个月 GMV 最高的 10 个主播是谁？"
+  golden_sql: |
+    SELECT anchor_id, SUM(gmv) AS total_gmv
+    FROM live_sales
+    WHERE pay_date >= '2026-11-01' AND pay_date < '2026-12-01'
+    GROUP BY anchor_id
+    ORDER BY total_gmv DESC
+    LIMIT 10
+  expected_result_rows: 10
+  tags: [aggregation, order_by, time_filter]
+  difficulty: medium
