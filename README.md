@@ -6,7 +6,7 @@
 - **评测闭环**：黄金集 + execution accuracy + 回归报告，改 Prompt / 换模型有没有变好，跑一遍就知道
 - **安全执行**：只读账号、SQL 白名单、禁 DML/DDL、强制 LIMIT、超时保护
 
-技术方案见 [docs/技术方案.md](docs/技术方案.md)。
+技术方案见 [docs/tech-gang-plan/技术方案.md](docs/tech-gang-plan/技术方案.md)。
 
 ## 架构
 
