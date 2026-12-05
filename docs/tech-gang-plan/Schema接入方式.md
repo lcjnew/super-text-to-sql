@@ -61,8 +61,8 @@ text2sql:
    不写代码就能提升准确率，相当于轻量语义层。
 2. **缓存**：表结构不常变，`SchemaInfo` 应缓存复用，避免每次生成都全量抽取
    （待实现：定时刷新 / 手动刷新接口）。
-3. **敏感表过滤**：`text2sql.guard.blocked-tables` 黑名单中的表应在 Schema
-   阶段就剔除——敏感表根本不进 Prompt，而不只是执行时拦截。
+3. **敏感表过滤**：`text2sql.guard.blocked-tables` 中的表会在 `PromptContextBuilder`
+   渲染 Schema 时剔除（敏感表根本不进 Prompt），同时 `SqlGuard` 在执行前再拦截一次。
 4. **大库**：几百张表全量进 Prompt 会超上下文限制，阶段 3 引入 Schema 检索
    （向量 + 表关系图选表），首版限定小库。
 
@@ -70,4 +70,7 @@ text2sql:
 
 - `DdlParserTest`：用示例库 DDL（`resources/eval/sample-db/schema.sql`）实测，
   表/字段注释、`DECIMAL(12,2)` 类型归一化、主键识别均正确；非 SQL 语句自动跳过。
-- `JdbcSchemaProvider`：需真实 MySQL 验证（阶段 1 跑通链路时覆盖）。
+- `PromptContextBuilderTest`：用内存 `SchemaInfo` 验证 Schema 渲染、术语、Few-shot、
+  占位符替换与黑名单过滤。
+- `JdbcSchemaProvider`：需要真实 MySQL 才能验证；阶段一云端单测使用内存 Schema，
+  未连接真实库。按 README 配好只读库后可手工验证。

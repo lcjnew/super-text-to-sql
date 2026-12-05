@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>super-text-to-sql</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --bg: #f5f6f8;
+            --card: #ffffff;
+            --text: #1d2129;
+            --muted: #86909c;
+            --line: #e5e6eb;
+            --primary: #165dff;
+            --danger: #f53f3f;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                         "Microsoft YaHei", sans-serif;
+        }
+        main {
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: 40px 20px 64px;
+        }
+        h1 { margin: 0 0 6px; font-size: 24px; }
+        .subtitle { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        textarea {
+            width: 100%;
+            min-height: 88px;
+            resize: vertical;
+            padding: 12px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            font-size: 15px;
+            font-family: inherit;
+            outline: none;
+        }
+        textarea:focus { border-color: var(--primary); }
+        .actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-top: 12px;
+        }
+        button {
+            padding: 9px 22px;
+            border: 0;
+            border-radius: 8px;
+            background: var(--primary);
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        button:disabled { opacity: .55; cursor: not-allowed; }
+        .hint { color: var(--muted); font-size: 13px; }
+        .error {
+            display: none;
+            padding: 12px 14px;
+            border-radius: 8px;
+            background: #fff2f2;
+            color: var(--danger);
+            font-size: 14px;
+            white-space: pre-wrap;
+        }
+        .section-title { margin: 0 0 10px; font-size: 14px; color: var(--muted); }
+        pre {
+            margin: 0;
+            padding: 14px;
+            overflow-x: auto;
+            background: #f7f8fa;
+            border-radius: 8px;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        .badge {
+            display: inline-block;
+            margin-left: 8px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            background: #e8f3ff;
+            color: var(--primary);
+            font-size: 12px;
+        }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td {
+            padding: 9px 12px;
+            border-bottom: 1px solid var(--line);
+            text-align: left;
+            white-space: nowrap;
+        }
+        th { background: #f7f8fa; font-weight: 600; }
+        .empty { color: var(--muted); font-size: 13px; }
+        #result { display: none; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>super-text-to-sql</h1>
+    <p class="subtitle">自然语言 → SQL → 安全校验 → 只读执行 → 结果表</p>
+
+    <section class="card">
+        <textarea id="question" placeholder="例如：上个月 GMV 最高的 10 个主播是谁？"></textarea>
+        <div class="actions">
+            <button id="submit">生成并执行</button>
+            <span class="hint">只会生成并执行只读 SELECT，自动追加 LIMIT</span>
+        </div>
+        <div id="error" class="error"></div>
+    </section>
+
+    <section id="result">
+        <div class="card">
+            <p class="section-title">SQL<span id="repaired" class="badge" style="display:none">已自修复</span></p>
+            <pre id="sql"></pre>
+        </div>
+        <div class="card">
+            <p class="section-title">结果</p>
+            <div class="table-wrap">
+                <table id="table"></table>
+            </div>
+            <p id="empty" class="empty" style="display:none">查询成功，但没有返回数据。</p>
+        </div>
+    </section>
+</main>
+
+<script>
+    const questionEl = document.getElementById('question');
+    const submitEl = document.getElementById('submit');
+    const errorEl = document.getElementById('error');
+    const resultEl = document.getElementById('result');
+    const sqlEl = document.getElementById('sql');
+    const repairedEl = document.getElementById('repaired');
+    const tableEl = document.getElementById('table');
+    const emptyEl = document.getElementById('empty');
+
+    function showError(message) {
+        errorEl.textContent = message;
+        errorEl.style.display = 'block';
+    }
+
+    function clearError() {
+        errorEl.textContent = '';
+        errorEl.style.display = 'none';
+    }
+
+    function renderTable(columns, rows) {
+        tableEl.innerHTML = '';
+        if (!rows || rows.length === 0) {
+            emptyEl.style.display = 'block';
+            return;
+        }
+        emptyEl.style.display = 'none';
+
+        const thead = document.createElement('thead');
+        const headRow = document.createElement('tr');
+        columns.forEach(column => {
+            const th = document.createElement('th');
+            th.textContent = column;
+            headRow.appendChild(th);
+        });
+        thead.appendChild(headRow);
+        tableEl.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        rows.forEach(row => {
+            const tr = document.createElement('tr');
+            columns.forEach(column => {
+                const td = document.createElement('td');
+                const value = row[column];
+                td.textContent = value === null || value === undefined ? '' : String(value);
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+        tableEl.appendChild(tbody);
+    }
+
+    async function ask() {
+        const question = questionEl.value.trim();
+        if (!question) {
+            showError('请输入问题');
+            return;
+        }
+        clearError();
+        resultEl.style.display = 'none';
+        submitEl.disabled = true;
+        submitEl.textContent = '执行中...';
+
+        try {
+            const response = await fetch('/api/ask', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ question })
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                showError(data.error || '请求失败');
+                return;
+            }
+            sqlEl.textContent = data.sql;
+            repairedEl.style.display = data.repaired ? 'inline-block' : 'none';
+            renderTable(data.columns, data.rows);
+            resultEl.style.display = 'block';
+        } catch (e) {
+            showError('请求失败：' + e.message);
+        } finally {
+            submitEl.disabled = false;
+            submitEl.textContent = '生成并执行';
+        }
+    }
+
+    submitEl.addEventListener('click', ask);
+    questionEl.addEventListener('keydown', event => {
+        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            ask();
+        }
+    });
+</script>
+</body>
+</html>

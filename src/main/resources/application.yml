@@ -31,13 +31,16 @@ text2sql:
     provider: ${TEXT2SQL_SCHEMA_PROVIDER:jdbc}
     location: ${TEXT2SQL_SCHEMA_LOCATION:classpath:eval/sample-db/schema.sql} # provider=file 时生效
   guard:
-    max-rows: 1000          # 强制/自动追加 LIMIT
+    max-rows: 1000          # 强制/自动追加 LIMIT，同时作为执行器最大返回行数
     query-timeout-seconds: 10
-    blocked-tables: []      # 敏感表黑名单
+    blocked-tables: []      # 敏感表黑名单（不进入 Prompt，也不允许执行）
+    allowed-tables: []      # 非空时仅允许访问这些表（白名单优先于默认全量）
   correction:
     max-rounds: 2           # 自修复最多重写轮数
   context:
-    few-shot-top-k: 3
+    few-shot-top-k: 3       # Few-shot 示例条数
+    glossary:               # 业务术语（也可由 SemanticProvider 动态补充）
+      GMV: 已支付订单金额之和（不含退款）
 
 logging:
   level:
