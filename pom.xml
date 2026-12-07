@@ -56,10 +56,23 @@
             <version>${jsqlparser.version}</version>
         </dependency>
 
+        <!-- 黄金集 YAML 解析（Spring Boot 已传递依赖，显式声明避免版本漂移） -->
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+        </dependency>
+
         <!-- 测试 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- 测试数据库：云端无 MySQL 时验证执行器与评测闭环（MySQL 兼容模式） -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

@@ -15,7 +15,7 @@ import org.springframework.context.annotation.Configuration;
  * {@link ChatClient.Builder} 为输入，因此在配置类中显式声明。</p>
  */
 @Configuration
-@EnableConfigurationProperties(Text2SqlProperties.class)
+@EnableConfigurationProperties({Text2SqlProperties.class, Text2SqlEvaluationProperties.class})
 public class Text2SqlConfiguration {
 
     @Bean

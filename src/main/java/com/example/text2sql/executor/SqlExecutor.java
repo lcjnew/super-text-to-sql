@@ -14,7 +14,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCreator;
-import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,6 +22,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>三层保护：Guard 已强制 LIMIT；这里再用 {@code PreparedStatement.setMaxRows} 限制驱动返回行数，
  * 并用 {@code setQueryTimeout} 控制执行时间。数据库账号本身也应配置为只读。</p>
+ *
+ * <p>空结果也会返回列名（通过 ResultSetMetaData 读取），便于评测器比较结果集结构。</p>
  */
 @Component
 public class SqlExecutor {
@@ -39,11 +41,8 @@ public class SqlExecutor {
         int timeoutSeconds = properties.guard().queryTimeoutSeconds();
         long start = System.currentTimeMillis();
 
-        List<String> columns = new ArrayList<>();
-        List<Map<String, Object>> rows = new ArrayList<>();
-
         try {
-            jdbcTemplate.query(
+            QueryResult result = jdbcTemplate.query(
                     (PreparedStatementCreator) connection -> {
                         var statement = connection.prepareStatement(sql);
                         statement.setQueryTimeout(timeoutSeconds);
@@ -51,26 +50,28 @@ public class SqlExecutor {
                         statement.setFetchSize(Math.max(1, Math.min(maxRows, 500)));
                         return statement;
                     },
-                    (RowCallbackHandler) resultSet -> {
-                        if (columns.isEmpty()) {
-                            readColumns(resultSet.getMetaData(), columns);
+                    (ResultSetExtractor<QueryResult>) resultSet -> {
+                        List<String> columns = new ArrayList<>();
+                        readColumns(resultSet.getMetaData(), columns);
+
+                        List<Map<String, Object>> rows = new ArrayList<>();
+                        while (resultSet.next() && rows.size() < maxRows) {
+                            Map<String, Object> row = new LinkedHashMap<>();
+                            for (int i = 0; i < columns.size(); i++) {
+                                row.put(columns.get(i), resultSet.getObject(i + 1));
+                            }
+                            rows.add(row);
                         }
-                        if (rows.size() >= maxRows) {
-                            return;
-                        }
-                        Map<String, Object> row = new LinkedHashMap<>();
-                        for (int i = 0; i < columns.size(); i++) {
-                            row.put(columns.get(i), resultSet.getObject(i + 1));
-                        }
-                        rows.add(row);
+                        return new QueryResult(List.copyOf(columns), List.copyOf(rows),
+                                System.currentTimeMillis() - start);
                     });
+            return result == null
+                    ? new QueryResult(List.of(), List.of(), System.currentTimeMillis() - start)
+                    : result;
         } catch (DataAccessException e) {
             String cause = NestedExceptionUtils.getMostSpecificCause(e).getMessage();
             throw new SqlExecutionException("SQL 执行失败: " + cause, e);
         }
-
-        return new QueryResult(List.copyOf(columns), List.copyOf(rows),
-                System.currentTimeMillis() - start);
     }
 
     private void readColumns(ResultSetMetaData metaData, List<String> columns) throws java.sql.SQLException {

@@ -3,7 +3,7 @@
 把自然语言问题翻译成可执行 SQL，并**自带评测闭环**，能量化每次优化的效果。
 
 - **生态差异化**：Java / Spring AI 生态的 Text-to-SQL 工具（主流开源同类几乎全是 Python）
-- **评测闭环**：黄金集 + execution accuracy + 回归报告，改 Prompt / 换模型有没有变好，跑一遍就知道
+- **评测闭环（已实现）**：黄金集 + execution accuracy + 分 tag 准确率 + 回归报告，改 Prompt / 换模型有没有变好，跑一遍就知道
 - **安全执行**：只读账号、SQL 白名单、禁 DML/DDL、强制 LIMIT、超时保护
 
 技术方案见 [docs/tech-gang-plan/技术方案.md](docs/tech-gang-plan/技术方案.md)，**项目进度与代码地图见 [docs/项目进度.md](docs/项目进度.md)**（接手先读这一份）。
@@ -49,6 +49,14 @@ curl -X POST http://localhost:8080/api/ask \
 
 # 5. 跑单元测试（不需要真实模型与数据库）
 mvn test
+
+# 6. 跑评测闭环（需已初始化示例库 schema.sql + data.sql，并配置可用模型）
+curl -X POST http://localhost:8080/api/evaluate \
+  -H 'Content-Type: application/json' -d '{}'
+
+# 或输出 Markdown 报告
+curl -X POST 'http://localhost:8080/api/evaluate?format=markdown' \
+  -H 'Content-Type: application/json' -d '{}'
 ```
 
 ## 项目结构
@@ -60,16 +68,16 @@ src/main/java/com/example/text2sql/
 ├── generator/    # SQL 生成（Spring AI）
 ├── guard/        # SQL 安全校验（JSqlParser）
 ├── executor/     # 执行
-├── correction/   # 主链路编排 + 执行反馈自修复
-├── evaluator/    # 评测（runner / 指标 / 报告，阶段二）
+├── correction/   # 主链路编排 + 执行反馈自修复 + 执行轨迹（PipelineTrace）
+├── evaluator/    # 评测闭环（黄金集加载 / 结果比较 / 指标 / 报告 / Runner）
 ├── semantic/     # 语义层接口与默认空实现
-├── config/       # 条件装配（Schema 来源、业务配置）
-└── api/          # REST 入口（POST /api/ask）
+├── config/       # 条件装配（Schema 来源、业务配置、评测配置）
+└── api/          # REST 入口（POST /api/ask、POST /api/evaluate）
 src/main/resources/
 ├── application.yml
 ├── prompts/      # Prompt 模板（生成 / 修复）
 ├── static/       # 极简演示页
-└── eval/         # 黄金集 + 示例库 DDL
+└── eval/         # 黄金集 + 示例库 schema.sql / data.sql
 ```
 
 ## Schema 接入方式
@@ -82,13 +90,25 @@ src/main/resources/
 | B. DDL 文件 | `provider: file` + `location: classpath:schema.sql` | 不能直连库（安全审计）、或想裁剪表 / 追加业务注释 |
 | C. 编程式 | 实现并注册 `SchemaProvider` Bean | 脱敏、合并多数据源等精细控制 |
 
+## 评测闭环
+
+阶段二已实现黄金集驱动的回归评测：
+
+- 黄金集：`src/main/resources/eval/golden-set.yml`（20 条，覆盖单表 / join / 聚合 / 时间过滤 / TopN / 空结果）
+- 示例库数据：`src/main/resources/eval/sample-db/schema.sql` + `data.sql`
+- 主指标：**execution accuracy**（结果集一致即算对）；辅助：exact match、语法通过率、自修复成功率、分 tag 准确率
+- 入口：`POST /api/evaluate`（JSON），`POST /api/evaluate?format=markdown`（Markdown）
+- 配置：`text2sql.evaluation.golden-set-location`（默认 `classpath:eval/golden-set.yml`，支持 `file:`）
+
+详见 [阶段二-评测闭环](docs/tech-gang-plan/阶段二-评测闭环.md)。
+
 ## 里程碑
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 0 初始化 | 工程搭建、模型接入、只读库连接 | ✅ 已完成 |
 | 1 跑通 | Schema 抽取、生成、校验、执行、自修复、REST API、静态页 | ✅ 已完成 |
-| 2 评测闭环 | 黄金集、评测器、回归报告 | ⏳ 未开始 |
+| 2 评测闭环 | 黄金集、评测器、execution accuracy、回归报告 | ✅ 已完成 |
 | 3 提准 | Schema 检索、few-shot、语义层 | ⏳ 未开始 |
 | 4 通用化 | 多方言 Connector、模型可插拔 | ⏳ 未开始 |
 | 5 开源生态 | MCP Server、Starter、Web UI | ⏳ 未开始 |

@@ -37,6 +37,8 @@ text2sql:
     allowed-tables: []      # 非空时仅允许访问这些表（白名单优先于默认全量）
   correction:
     max-rounds: 2           # 自修复最多重写轮数
+  evaluation:
+    golden-set-location: ${TEXT2SQL_GOLDEN_SET_LOCATION:classpath:eval/golden-set.yml} # 黄金集位置，支持 file:
   context:
     few-shot-top-k: 3       # Few-shot 示例条数
     glossary:               # 业务术语（也可由 SemanticProvider 动态补充）

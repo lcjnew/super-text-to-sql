@@ -1,5 +1,8 @@
-# 黄金集（评测集）：黄金 SQL 由人工编写并 review，是项目的"资产"
+# 黄金集（评测集）：黄金 SQL 由人工编写并 review，是项目的“资产”
 # 指标：execution accuracy 为主（结果集合一致即算对），exact match 为辅
+# 示例库数据：resources/eval/sample-db/schema.sql + data.sql
+# 约定：多行结果必须带确定性排序，避免同分导致评测抖动
+
 - id: q001
   question: "上个月 GMV 最高的 10 个主播是谁？"
   golden_sql: |
@@ -7,8 +10,221 @@
     FROM live_sales
     WHERE pay_date >= '2026-11-01' AND pay_date < '2026-12-01'
     GROUP BY anchor_id
-    ORDER BY total_gmv DESC
+    ORDER BY total_gmv DESC, anchor_id ASC
     LIMIT 10
   expected_result_rows: 10
-  tags: [aggregation, order_by, time_filter]
+  tags: [aggregation, order_by, time_filter, top_n]
+  difficulty: hard
+
+- id: q002
+  question: "2026年11月 GMV 最高的 10 个主播是谁？"
+  golden_sql: |
+    SELECT anchor_id, SUM(gmv) AS total_gmv
+    FROM live_sales
+    WHERE pay_date >= '2026-11-01' AND pay_date < '2026-12-01'
+    GROUP BY anchor_id
+    ORDER BY total_gmv DESC, anchor_id ASC
+    LIMIT 10
+  expected_result_rows: 10
+  tags: [aggregation, order_by, time_filter, top_n]
   difficulty: medium
+
+- id: q003
+  question: "现在系统里一共有多少位主播？"
+  golden_sql: |
+    SELECT COUNT(*) AS anchor_count FROM anchor
+  expected_result_rows: 1
+  tags: [aggregation, count, single_table]
+  difficulty: easy
+
+- id: q004
+  question: "每位主播的成交金额总和是多少？"
+  golden_sql: |
+    SELECT anchor_id, SUM(gmv) AS total_gmv
+    FROM live_sales
+    GROUP BY anchor_id
+    ORDER BY anchor_id
+  expected_result_rows: 12
+  tags: [aggregation, group_by, order_by]
+  difficulty: easy
+
+- id: q005
+  question: "2026年11月的总成交金额是多少？"
+  golden_sql: |
+    SELECT SUM(gmv) AS total_gmv
+    FROM live_sales
+    WHERE pay_date >= '2026-11-01' AND pay_date < '2026-12-01'
+  expected_result_rows: 1
+  tags: [aggregation, time_filter, sum]
+  difficulty: easy
+
+- id: q006
+  question: "2026年10月的总成交金额是多少？"
+  golden_sql: |
+    SELECT SUM(gmv) AS total_gmv
+    FROM live_sales
+    WHERE pay_date >= '2026-10-01' AND pay_date < '2026-11-01'
+  expected_result_rows: 1
+  tags: [aggregation, time_filter, sum]
+  difficulty: easy
+
+- id: q007
+  question: "GMV 最高的主播叫什么名字？"
+  golden_sql: |
+    SELECT a.nickname
+    FROM anchor a
+    JOIN live_sales s ON a.id = s.anchor_id
+    GROUP BY a.id, a.nickname
+    ORDER BY SUM(s.gmv) DESC, a.id ASC
+    LIMIT 1
+  expected_result_rows: 1
+  tags: [join, aggregation, order_by, top_n]
+  difficulty: medium
+
+- id: q008
+  question: "2026年11月 GMV 最高的主播叫什么名字？"
+  golden_sql: |
+    SELECT a.nickname
+    FROM anchor a
+    JOIN live_sales s ON a.id = s.anchor_id
+    WHERE s.pay_date >= '2026-11-01' AND s.pay_date < '2026-12-01'
+    GROUP BY a.id, a.nickname
+    ORDER BY SUM(s.gmv) DESC, a.id ASC
+    LIMIT 1
+  expected_result_rows: 1
+  tags: [join, aggregation, order_by, time_filter, top_n]
+  difficulty: medium
+
+- id: q009
+  question: "2026年11月有成交记录的主播 ID 有哪些？"
+  golden_sql: |
+    SELECT DISTINCT anchor_id
+    FROM live_sales
+    WHERE pay_date >= '2026-11-01' AND pay_date < '2026-12-01'
+    ORDER BY anchor_id
+  expected_result_rows: 12
+  tags: [distinct, time_filter, order_by]
+  difficulty: easy
+
+- id: q010
+  question: "2026年11月成交金额超过 30000 元的主播有哪些？"
+  golden_sql: |
+    SELECT anchor_id, SUM(gmv) AS total_gmv
+    FROM live_sales
+    WHERE pay_date >= '2026-11-01' AND pay_date < '2026-12-01'
+    GROUP BY anchor_id
+    HAVING SUM(gmv) > 30000
+    ORDER BY total_gmv DESC, anchor_id ASC
+  expected_result_rows: 3
+  tags: [aggregation, having, time_filter, order_by]
+  difficulty: medium
+
+- id: q011
+  question: "所有成交记录的平均单笔金额是多少？"
+  golden_sql: |
+    SELECT AVG(gmv) AS avg_gmv FROM live_sales
+  expected_result_rows: 1
+  tags: [aggregation, avg]
+  difficulty: easy
+
+- id: q012
+  question: "成交金额最高的一笔是多少？"
+  golden_sql: |
+    SELECT MAX(gmv) AS max_gmv FROM live_sales
+  expected_result_rows: 1
+  tags: [aggregation, max]
+  difficulty: easy
+
+- id: q013
+  question: "成交金额最低的一笔是多少？"
+  golden_sql: |
+    SELECT MIN(gmv) AS min_gmv FROM live_sales
+  expected_result_rows: 1
+  tags: [aggregation, min]
+  difficulty: easy
+
+- id: q014
+  question: "2026年11月一共有多少笔成交？"
+  golden_sql: |
+    SELECT COUNT(*) AS order_count
+    FROM live_sales
+    WHERE pay_date >= '2026-11-01' AND pay_date < '2026-12-01'
+  expected_result_rows: 1
+  tags: [count, time_filter]
+  difficulty: easy
+
+- id: q015
+  question: "每位主播在 2026年11月的成交金额，按金额从高到低排序"
+  golden_sql: |
+    SELECT anchor_id, SUM(gmv) AS total_gmv
+    FROM live_sales
+    WHERE pay_date >= '2026-11-01' AND pay_date < '2026-12-01'
+    GROUP BY anchor_id
+    ORDER BY total_gmv DESC, anchor_id ASC
+  expected_result_rows: 12
+  tags: [aggregation, group_by, time_filter, order_by]
+  difficulty: medium
+
+- id: q016
+  question: "2026年11月没有成交记录的主播有哪些？"
+  golden_sql: |
+    SELECT a.id, a.nickname
+    FROM anchor a
+    LEFT JOIN live_sales s
+      ON a.id = s.anchor_id
+     AND s.pay_date >= '2026-11-01' AND s.pay_date < '2026-12-01'
+    WHERE s.id IS NULL
+    ORDER BY a.id
+  expected_result_rows: 0
+  tags: [join, null_check, empty_result, time_filter]
+  difficulty: hard
+
+- id: q017
+  question: "2026年11月 GMV 排名前 3 的主播 ID 和成交额"
+  golden_sql: |
+    SELECT anchor_id, SUM(gmv) AS total_gmv
+    FROM live_sales
+    WHERE pay_date >= '2026-11-01' AND pay_date < '2026-12-01'
+    GROUP BY anchor_id
+    ORDER BY total_gmv DESC, anchor_id ASC
+    LIMIT 3
+  expected_result_rows: 3
+  tags: [aggregation, order_by, time_filter, top_n]
+  difficulty: medium
+
+- id: q018
+  question: "2026年11月每位主播的成交笔数"
+  golden_sql: |
+    SELECT anchor_id, COUNT(*) AS order_count
+    FROM live_sales
+    WHERE pay_date >= '2026-11-01' AND pay_date < '2026-12-01'
+    GROUP BY anchor_id
+    ORDER BY anchor_id
+  expected_result_rows: 12
+  tags: [count, group_by, time_filter, order_by]
+  difficulty: medium
+
+- id: q019
+  question: "2026年上半年签约的主播有哪些？"
+  golden_sql: |
+    SELECT id, nickname, signed_date
+    FROM anchor
+    WHERE signed_date >= '2026-01-01' AND signed_date < '2026-07-01'
+    ORDER BY id
+  expected_result_rows: 10
+  tags: [date_filter, order_by, single_table]
+  difficulty: easy
+
+- id: q020
+  question: "2026年11月 GMV 最高的 3 位主播的昵称和成交额"
+  golden_sql: |
+    SELECT a.nickname, SUM(s.gmv) AS total_gmv
+    FROM anchor a
+    JOIN live_sales s ON a.id = s.anchor_id
+    WHERE s.pay_date >= '2026-11-01' AND s.pay_date < '2026-12-01'
+    GROUP BY a.id, a.nickname
+    ORDER BY total_gmv DESC, a.id ASC
+    LIMIT 3
+  expected_result_rows: 3
+  tags: [join, aggregation, order_by, time_filter, top_n]
+  difficulty: hard

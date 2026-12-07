@@ -70,6 +70,9 @@ class Text2SqlPipelineTest {
         assertThat(result.repaired()).isFalse();
         assertThat(result.sql()).containsIgnoringCase("LIMIT 1000");
         assertThat(result.result()).isEqualTo(RESULT);
+        assertThat(result.trace().initialSql()).isEqualTo("SELECT * FROM anchor");
+        assertThat(result.trace().repairRounds()).isZero();
+        assertThat(result.trace().firstGuardPassed()).isTrue();
         verify(executor).execute(contains("LIMIT 1000"));
     }
 
@@ -84,6 +87,9 @@ class Text2SqlPipelineTest {
 
         assertThat(result.repaired()).isTrue();
         assertThat(result.sql()).containsIgnoringCase("anchor");
+        assertThat(result.trace().repairRounds()).isEqualTo(1);
+        assertThat(result.trace().firstGuardPassed()).isFalse();
+        assertThat(result.trace().attempts()).hasSize(2);
         verify(chatModel, times(2)).call(any(Prompt.class));
         verify(executor, times(1)).execute(anyString());
     }
@@ -102,6 +108,9 @@ class Text2SqlPipelineTest {
 
         assertThat(result.repaired()).isTrue();
         assertThat(result.sql()).containsIgnoringCase("SELECT id");
+        assertThat(result.trace().repairRounds()).isEqualTo(1);
+        assertThat(result.trace().attempts().get(0).guardPassed()).isTrue();
+        assertThat(result.trace().attempts().get(0).executed()).isFalse();
         verify(executor, times(2)).execute(anyString());
     }
 
@@ -112,7 +121,12 @@ class Text2SqlPipelineTest {
 
         assertThatThrownBy(() -> limited.ask("有哪些主播"))
                 .isInstanceOf(Text2SqlException.class)
-                .hasMessageContaining("已重试 1 轮");
+                .hasMessageContaining("已重试 1 轮")
+                .isInstanceOfSatisfying(Text2SqlException.class, e -> {
+                    assertThat(e.trace()).isNotNull();
+                    assertThat(e.trace().repairRounds()).isEqualTo(1);
+                    assertThat(e.trace().attempts()).hasSize(2);
+                });
 
         verify(chatModel, times(2)).call(any(Prompt.class));
         verify(executor, never()).execute(anyString());
